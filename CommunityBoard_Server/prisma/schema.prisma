@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PostCategory {
+  ANNOUNCEMENT
+  EVENT
+  QUESTION
+  MARKETPLACE
+  LOST_AND_FOUND
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  /// Login identifier: unique, case-insensitive (stored lower-case)
+  email        String     @unique @db.VarChar(254)
+  displayName  String     @map("display_name") @db.VarChar(50)
+  /// scrypt hash "scrypt$<salt>$<hash>" — never returned by the API
+  passwordHash String     @map("password_hash")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  posts        Post[]
+  likes        PostLike[]
+
+  @@map("users")
+}
+
+model Post {
+  id         Int          @id @default(autoincrement())
+  title      String       @db.VarChar(120)
+  content    String
+  /// Display name snapshot of the author at the time of posting
+  authorName String       @map("author_name") @db.VarChar(50)
+  /// Owner of the post; null if the account was deleted
+  authorId   Int?         @map("author_id")
+  author     User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  category   PostCategory @default(ANNOUNCEMENT)
+  status     PostStatus   @default(DRAFT)
+  likes      Int          @default(0)
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+  reactions  PostLike[]
+
+  @@index([status])
+  @@index([category])
+  @@index([createdAt])
+  @@index([authorId])
+  @@map("posts")
+}
+
+/// One row per (post, user): guarantees each user can like a post only once.
+model PostLike {
+  id        Int      @id @default(autoincrement())
+  postId    Int      @map("post_id")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([userId])
+  @@map("post_likes")
+}
